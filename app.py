@@ -48,7 +48,7 @@ col1, col2 = st.columns(2)
 with col1:
     attendance = st.slider("Attendance Rate (%)", 40, 100, 68)
     avg_marks = st.slider("Average Marks (%)", 30, 100, 62)
-    late_count = st.number_input("Late Arrivals (per month)", 0, 20, 4)
+    late_count = st.number_input("Late Arrivals (per month)", 0, 31, 4)
 
 with col2:
     marks_trend = st.slider("Marks Trend (Last 3 Tests %)", -30, 25, -12)
