@@ -6,12 +6,12 @@ from datetime import datetime
 from PIL import Image, ImageEnhance
 from sklearn.ensemble import RandomForestClassifier
 
-def get_bright_logo(path="logo.png", factor=1.4):
+def get_bright_logo(path="logo.png", factor=1.8):
     img = Image.open(path)
     enhancer = ImageEnhance.Brightness(img)
     return enhancer.enhance(factor)
 
-logo_img = get_bright_logo("logo.png", factor=1.4) if os.path.exists("logo.png") else None
+logo_img = get_bright_logo("logo.png", factor=1.8) if os.path.exists("logo.png") else None
 
 st.set_page_config(
     page_title="StayOn - Student Support System",
