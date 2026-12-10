@@ -5,7 +5,11 @@ import numpy as np
 from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 
-st.set_page_config(page_title="StayOn - Student Support System", page_icon="🎓", layout="centered")
+st.set_page_config(
+    page_title="StayOn - Student Support System",
+    page_icon="logo.png" if os.path.exists("logo.png") else "🎓",
+    layout="centered"
+)
 
 LOG_FILE = "intervention_logs.csv"
 
@@ -52,7 +56,16 @@ def clear_all_callback():
     st.session_state.last_saved_msg = None
     write_saved_logs([])
 
-st.title("🎓 StayOn: Student Support Early-Warning System")
+# Display custom logo next to the title
+if os.path.exists("logo.png"):
+    logo_col, title_col = st.columns([1, 5], vertical_alignment="center")
+    with logo_col:
+        st.image("logo.png", width=85)
+    with title_col:
+        st.title("StayOn: Student Support Early-Warning System")
+else:
+    st.title("🎓 StayOn: Student Support Early-Warning System")
+
 st.info(
     "**Ethical Safeguard:** This tool uses anonymized academic indicators only. "
     "Results are advisory to help teachers initiate supportive conversations—never to label or penalize students."
