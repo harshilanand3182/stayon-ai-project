@@ -1,9 +1,16 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
+from datetime import datetime
 from sklearn.ensemble import RandomForestClassifier
 
 st.set_page_config(page_title="StayOn - Student Support System", page_icon="🎓", layout="centered")
+
+# Initialize session state to store saved logs and current assessment
+if "saved_logs" not in st.session_state:
+    st.session_state.saved_logs = []
+if "current_result" not in st.session_state:
+    st.session_state.current_result = None
 
 st.title("🎓 StayOn: Student Support Early-Warning System")
 st.info(
@@ -20,7 +27,7 @@ def load_model():
         "avg_marks": np.random.randint(35, 98, n_samples),
         "marks_trend": np.random.randint(-25, 20, n_samples),
         "assignment_rate": np.random.randint(30, 100, n_samples),
-        "late_count": np.random.randint(0, 12, n_samples),
+        "late_count": np.random.randint(0, 32, n_samples),
     })
     
     risk_score = (
@@ -65,36 +72,72 @@ if st.button("Analyze Support Priority", type="primary"):
 
     prob = model.predict_proba(input_df)[0][1]
 
-    st.divider()
-    st.subheader(f"2. Assessment for {student_code}")
-
     if prob >= 0.65:
-        st.error("🔴 **Support Priority: HIGH** — Recommend scheduling a supportive check-in soon.")
+        priority = "High"
     elif prob >= 0.35:
+        priority = "Medium"
+    else:
+        priority = "Low"
+
+    factors = []
+    if attendance < 75:
+        factors.append(f"Low attendance ({attendance}%)")
+    if marks_trend < -5:
+        factors.append(f"Declining marks ({marks_trend}%)")
+    if assignment_rate < 65:
+        factors.append(f"Low assignments ({assignment_rate}%)")
+    if avg_marks < 55:
+        factors.append(f"Low avg marks ({avg_marks}%)")
+    if late_count >= 4:
+        factors.append(f"Late arrivals ({late_count}/mo)")
+
+    st.session_state.current_result = {
+        "student_code": student_code,
+        "priority": priority,
+        "factors": ", ".join(factors) if factors else "Indicators within healthy ranges"
+    }
+
+# Display result and functional human-in-the-loop note logger
+if st.session_state.current_result:
+    res = st.session_state.current_result
+    st.divider()
+    st.subheader(f"2. Assessment for {res['student_code']}")
+
+    if res["priority"] == "High":
+        st.error("🔴 **Support Priority: HIGH** — Recommend scheduling a supportive check-in soon.")
+    elif res["priority"] == "Medium":
         st.warning("🟡 **Support Priority: MEDIUM** — Monitor closely and check in informally.")
     else:
         st.success("🟢 **Support Priority: LOW** — Student indicators appear stable.")
 
-    factors = []
-    if attendance < 75:
-        factors.append(f"Low attendance rate ({attendance}%)")
-    if marks_trend < -5:
-        factors.append(f"Declining marks trend ({marks_trend}%)")
-    if assignment_rate < 65:
-        factors.append(f"Low assignment completion ({assignment_rate}%)")
-    if avg_marks < 55:
-        factors.append(f"Low overall average marks ({avg_marks}%)")
-    if late_count >= 4:
-        factors.append(f"Frequent late arrivals ({late_count}/month)")
+    st.write(f"**Key Contributing Factors:** {res['factors']}")
 
-    st.write("**Key Contributing Factors:**")
-    if factors:
-        for f in factors:
-            st.write(f"- {f}")
-    else:
-        st.write("- All academic indicators are within healthy ranges.")
-
-    st.text_area(
+    notes = st.text_area(
         "Teacher / Counsellor Observation Notes (Human Context)",
         placeholder="Add context such as documented medical leave, family circumstances, or follow-up actions..."
+    )
+
+    if st.button("Save Observation Log"):
+        st.session_state.saved_logs.append({
+            "Time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "Student Code": res["student_code"],
+            "Support Priority": res["priority"],
+            "Contributing Factors": res["factors"],
+            "Teacher Notes": notes if notes.strip() else "No additional notes added"
+        })
+        st.success(f"Saved observation record for {res['student_code']}!")
+
+# Display saved intervention logs and CSV export
+if st.session_state.saved_logs:
+    st.divider()
+    st.subheader("3. Saved Teacher & Counsellor Intervention Log")
+    logs_df = pd.DataFrame(st.session_state.saved_logs)
+    st.dataframe(logs_df, use_container_width=True, hide_index=True)
+
+    csv_data = logs_df.to_csv(index=False).encode("utf-8")
+    st.download_button(
+        label="Download Intervention Log (CSV)",
+        data=csv_data,
+        file_name="stayon_intervention_log.csv",
+        mime="text/csv"
     )
