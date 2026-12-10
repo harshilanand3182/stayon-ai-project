@@ -6,11 +6,27 @@ from sklearn.ensemble import RandomForestClassifier
 
 st.set_page_config(page_title="StayOn - Student Support System", page_icon="🎓", layout="centered")
 
-# Initialize session state to store saved logs and current assessment
+# Initialize session state variables
 if "saved_logs" not in st.session_state:
     st.session_state.saved_logs = []
 if "current_result" not in st.session_state:
     st.session_state.current_result = None
+if "teacher_notes" not in st.session_state:
+    st.session_state.teacher_notes = ""
+
+def save_note_callback():
+    res = st.session_state.current_result
+    notes = st.session_state.teacher_notes
+    st.session_state.saved_logs.append({
+        "Time": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "Student Code": res["student_code"],
+        "Support Priority": res["priority"],
+        "Contributing Factors": res["factors"],
+        "Teacher Notes": notes if notes.strip() else "No additional notes added"
+    })
+    # Clear the text area immediately after saving
+    st.session_state.teacher_notes = ""
+    st.session_state.last_saved_msg = f"Saved observation record for {res['student_code']}!"
 
 st.title("🎓 StayOn: Student Support Early-Warning System")
 st.info(
@@ -96,6 +112,9 @@ if st.button("Analyze Support Priority", type="primary"):
         "priority": priority,
         "factors": ", ".join(factors) if factors else "Indicators within healthy ranges"
     }
+    # Clear any leftover text from a previous student when analyzing a new one
+    st.session_state.teacher_notes = ""
+    st.session_state.last_saved_msg = None
 
 # Display result and functional human-in-the-loop note logger
 if st.session_state.current_result:
@@ -112,20 +131,16 @@ if st.session_state.current_result:
 
     st.write(f"**Key Contributing Factors:** {res['factors']}")
 
-    notes = st.text_area(
+    st.text_area(
         "Teacher / Counsellor Observation Notes (Human Context)",
+        key="teacher_notes",
         placeholder="Add context such as documented medical leave, family circumstances, or follow-up actions..."
     )
 
-    if st.button("Save Observation Log"):
-        st.session_state.saved_logs.append({
-            "Time": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "Student Code": res["student_code"],
-            "Support Priority": res["priority"],
-            "Contributing Factors": res["factors"],
-            "Teacher Notes": notes if notes.strip() else "No additional notes added"
-        })
-        st.success(f"Saved observation record for {res['student_code']}!")
+    st.button("Save Observation Log", on_click=save_note_callback)
+
+    if st.session_state.get("last_saved_msg"):
+        st.success(st.session_state.last_saved_msg)
 
 # Display saved intervention logs and CSV export
 if st.session_state.saved_logs:
