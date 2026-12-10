@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -6,13 +7,28 @@ from sklearn.ensemble import RandomForestClassifier
 
 st.set_page_config(page_title="StayOn - Student Support System", page_icon="🎓", layout="centered")
 
+LOG_FILE = "intervention_logs.csv"
+
+def load_saved_logs():
+    if os.path.exists(LOG_FILE):
+        return pd.read_csv(LOG_FILE).to_dict(orient="records")
+    return []
+
+def write_saved_logs(logs):
+    if logs:
+        pd.DataFrame(logs).to_csv(LOG_FILE, index=False)
+    elif os.path.exists(LOG_FILE):
+        os.remove(LOG_FILE)
+
 # Initialize session state variables
 if "saved_logs" not in st.session_state:
-    st.session_state.saved_logs = []
+    st.session_state.saved_logs = load_saved_logs()
 if "current_result" not in st.session_state:
     st.session_state.current_result = None
 if "teacher_notes" not in st.session_state:
     st.session_state.teacher_notes = ""
+if "student_code" not in st.session_state:
+    st.session_state.student_code = ""
 
 def save_note_callback():
     res = st.session_state.current_result
@@ -24,9 +40,17 @@ def save_note_callback():
         "Contributing Factors": res["factors"],
         "Teacher Notes": notes if notes.strip() else "No additional notes added"
     })
-    # Clear the text area immediately after saving
+    write_saved_logs(st.session_state.saved_logs)
     st.session_state.teacher_notes = ""
     st.session_state.last_saved_msg = f"Saved observation record for {res['student_code']}!"
+
+def clear_all_callback():
+    st.session_state.saved_logs = []
+    st.session_state.current_result = None
+    st.session_state.teacher_notes = ""
+    st.session_state.student_code = ""
+    st.session_state.last_saved_msg = None
+    write_saved_logs([])
 
 st.title("🎓 StayOn: Student Support Early-Warning System")
 st.info(
@@ -65,7 +89,12 @@ def load_model():
 model = load_model()
 
 st.subheader("1. Enter Anonymized Student Indicators")
-student_code = st.text_input("Anonymous Student Code", value="STU-2026-042")
+student_code = st.text_input(
+    "Anonymous Student Code",
+    key="student_code",
+    placeholder="e.g., STU-2026-042",
+    autocomplete="off"
+)
 
 col1, col2 = st.columns(2)
 with col1:
@@ -78,6 +107,7 @@ with col2:
     assignment_rate = st.slider("Assignment Completion (%)", 0, 100, 55)
 
 if st.button("Analyze Support Priority", type="primary"):
+    code_to_use = student_code.strip() if student_code.strip() else "UNSPECIFIED-ID"
     input_df = pd.DataFrame([{
         "attendance": attendance,
         "avg_marks": avg_marks,
@@ -108,11 +138,10 @@ if st.button("Analyze Support Priority", type="primary"):
         factors.append(f"Late arrivals ({late_count}/mo)")
 
     st.session_state.current_result = {
-        "student_code": student_code,
+        "student_code": code_to_use,
         "priority": priority,
         "factors": ", ".join(factors) if factors else "Indicators within healthy ranges"
     }
-    # Clear any leftover text from a previous student when analyzing a new one
     st.session_state.teacher_notes = ""
     st.session_state.last_saved_msg = None
 
@@ -142,17 +171,21 @@ if st.session_state.current_result:
     if st.session_state.get("last_saved_msg"):
         st.success(st.session_state.last_saved_msg)
 
-# Display saved intervention logs and CSV export
+# Display saved intervention logs, CSV export, and Clear All Data button
 if st.session_state.saved_logs:
     st.divider()
     st.subheader("3. Saved Teacher & Counsellor Intervention Log")
     logs_df = pd.DataFrame(st.session_state.saved_logs)
     st.dataframe(logs_df, use_container_width=True, hide_index=True)
 
-    csv_data = logs_df.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        label="Download Intervention Log (CSV)",
-        data=csv_data,
-        file_name="stayon_intervention_log.csv",
-        mime="text/csv"
-    )
+    btn_col1, btn_col2 = st.columns(2)
+    with btn_col1:
+        csv_data = logs_df.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            label="Download Intervention Log (CSV)",
+            data=csv_data,
+            file_name="stayon_intervention_log.csv",
+            mime="text/csv"
+        )
+    with btn_col2:
+        st.button("🗑️ Clear All Data", on_click=clear_all_callback)
