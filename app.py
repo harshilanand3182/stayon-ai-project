@@ -96,11 +96,11 @@ def load_model():
     )
     
     # 3-Class Target: 0 = Low, 1 = Medium, 2 = High
-    data["priority_level"] = np.select(
-        [risk_score >= 5, risk_score.between(2, 4)],
-,
-        default=0
-    )
+    data["priority_level"] = pd.cut(
+        risk_score,
+        bins=[-1, 1, 4, 20],
+        labels=[0, 1, 2]
+    ).astype(int)
 
     X = data[["attendance", "avg_marks", "marks_trend", "assignment_rate", "late_count"]]
     y = data["priority_level"]
