@@ -74,7 +74,7 @@ st.info(
 @st.cache_resource
 def load_model():
     np.random.seed(42)
-    n_samples = 600
+    n_samples = 800
     data = pd.DataFrame({
         "attendance": np.random.randint(45, 100, n_samples),
         "avg_marks": np.random.randint(35, 98, n_samples),
@@ -83,17 +83,27 @@ def load_model():
         "late_count": np.random.randint(0, 32, n_samples),
     })
     
+    # Calculate cumulative warning score across indicators
     risk_score = (
         (data["attendance"] < 75).astype(int) * 2 +
+        (data["attendance"].between(75, 84)).astype(int) * 1 +
         (data["marks_trend"] < -8).astype(int) * 2 +
-        (data["assignment_rate"] < 60).astype(int) +
-        (data["avg_marks"] < 50).astype(int) +
-        (data["late_count"] > 5).astype(int)
+        (data["marks_trend"].between(-8, -3)).astype(int) * 1 +
+        (data["assignment_rate"] < 60).astype(int) * 2 +
+        (data["assignment_rate"].between(60, 75)).astype(int) * 1 +
+        (data["avg_marks"] < 50).astype(int) * 2 +
+        (data["late_count"] > 6).astype(int) * 1
     )
-    data["needs_support"] = (risk_score >= 3).astype(int)
+    
+    # 3-Class Target: 0 = Low, 1 = Medium, 2 = High
+    data["priority_level"] = np.select(
+        [risk_score >= 5, risk_score.between(2, 4)],
+,
+        default=0
+    )
 
     X = data[["attendance", "avg_marks", "marks_trend", "assignment_rate", "late_count"]]
-    y = data["needs_support"]
+    y = data["priority_level"]
 
     model = RandomForestClassifier(n_estimators=200, class_weight="balanced", random_state=42)
     model.fit(X, y)
@@ -111,13 +121,13 @@ student_code = st.text_input(
 
 col1, col2 = st.columns(2)
 with col1:
-    attendance = st.slider("Attendance Rate (%)", 40, 100, 68)
-    avg_marks = st.slider("Average Marks (%)", 30, 100, 62)
-    late_count = st.number_input("Late Arrivals (per month)", 0, 31, 4)
+    attendance = st.slider("Attendance Rate (%)", 40, 100, 78)
+    avg_marks = st.slider("Average Marks (%)", 30, 100, 72)
+    late_count = st.number_input("Late Arrivals (per month)", 0, 31, 3)
 
 with col2:
-    marks_trend = st.slider("Marks Trend (Last 3 Tests %)", -30, 25, -12)
-    assignment_rate = st.slider("Assignment Completion (%)", 0, 100, 55)
+    marks_trend = st.slider("Marks Trend (Last 3 Tests %)", -30, 25, -5)
+    assignment_rate = st.slider("Assignment Completion (%)", 0, 100, 68)
 
 if st.button("Analyze Support Priority", type="primary"):
     code_to_use = student_code.strip() if student_code.strip() else "UNSPECIFIED-ID"
@@ -129,26 +139,30 @@ if st.button("Analyze Support Priority", type="primary"):
         "late_count": late_count
     }])
 
-    prob = model.predict_proba(input_df)[0][1]
-
-    if prob >= 0.65:
-        priority = "High"
-    elif prob >= 0.35:
-        priority = "Medium"
-    else:
-        priority = "Low"
+    pred_class = model.predict(input_df)[0]
+    priority_map = {0: "Low", 1: "Medium", 2: "High"}
+    priority = priority_map[pred_class]
 
     factors = []
     if attendance < 75:
         factors.append(f"Low attendance ({attendance}%)")
-    if marks_trend < -5:
-        factors.append(f"Declining marks ({marks_trend}%)")
-    if assignment_rate < 65:
+    elif attendance < 85:
+        factors.append(f"Moderate attendance dip ({attendance}%)")
+        
+    if marks_trend < -8:
+        factors.append(f"Sharp marks decline ({marks_trend}%)")
+    elif marks_trend < -2:
+        factors.append(f"Slight marks dip ({marks_trend}%)")
+        
+    if assignment_rate < 60:
         factors.append(f"Low assignments ({assignment_rate}%)")
+    elif assignment_rate < 76:
+        factors.append(f"Moderate assignment backlog ({assignment_rate}%)")
+        
     if avg_marks < 55:
         factors.append(f"Low avg marks ({avg_marks}%)")
-    if late_count >= 4:
-        factors.append(f"Late arrivals ({late_count}/mo)")
+    if late_count >= 5:
+        factors.append(f"Frequent late arrivals ({late_count}/mo)")
 
     st.session_state.current_result = {
         "student_code": code_to_use,
